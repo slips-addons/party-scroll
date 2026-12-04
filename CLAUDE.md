@@ -4,6 +4,7 @@ WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles yo
 
 | | |
 |---|---|
+| `.\package.ps1` | zip `PartyScroll/` into `dist/PartyScroll.zip` (the zip opens to the `PartyScroll` folder) |
 | `.\install.ps1` | copy `PartyScroll/` into the game's AddOns folder (a new addon needs a client restart; a changed one `/reload`) |
 
 - Targeting is protected: the wheel is bound (override binding, only while in a group) to a `SecureActionButton` of type `target`, and a secure pre-click snippet picks the next unit. Everything the snippet reads is a `ps-*` attribute written out of combat.
@@ -18,5 +19,5 @@ WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles yo
 
 The repository is public; friends download https://github.com/this-Cunningham/party-scroll/releases/latest/download/PartyScroll.zip (the README links it).
 
-- To publish: bump `## Version` in `PartyScroll/PartyScroll.toc`, commit, push, `.package.ps1`, then `gh release create vX.Y.Z dist/PartyScroll.zip --title "Party Scroll X.Y.Z" --notes "..."`.
+- To publish: bump `## Version` in `PartyScroll/PartyScroll.toc`, commit, push, `.\package.ps1`, then `gh release create vX.Y.Z dist/PartyScroll.zip --title "Party Scroll X.Y.Z" --notes "..."`.
 - Ask the user before each release.
