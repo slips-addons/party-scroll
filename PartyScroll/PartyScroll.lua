@@ -1,4 +1,11 @@
 local MODS = { plain = "", shift = "SHIFT-", ctrl = "CTRL-", alt = "ALT-" }
+local MOD_ORDER = { "plain", "shift", "ctrl", "alt" }
+local MOD_LABELS = {
+    plain = "Mouse wheel",
+    shift = "Shift + mouse wheel",
+    ctrl = "Ctrl + mouse wheel",
+    alt = "Alt + mouse wheel",
+}
 
 local button = CreateFrame("Button", "PartyScrollButton", UIParent, "SecureActionButtonTemplate,SecureHandlerBaseTemplate")
 button:RegisterForClicks("AnyDown", "AnyUp")
@@ -18,19 +25,24 @@ SecureHandlerWrapScript(button, "OnClick", button, [[
     if not step then return end
 
     local count = self:GetAttribute("ps-count") or 0
+    local wrap = self:GetAttribute("ps-wrap")
     local pos = self:GetAttribute("ps-pos") or 0
     local dir = button == "up" and -1 or 1
+    if pos == 0 and dir < 0 then pos = count + 1 end
     local unit
     for i = 1, count do
         pos = pos + dir
-        if pos < 1 then pos = count elseif pos > count then pos = 1 end
+        if pos < 1 or pos > count then
+            if not wrap then break end
+            pos = dir > 0 and 1 or count
+        end
         local u = self:GetAttribute("ps-unit" .. pos)
         if u and UnitExists(u) then
             unit = u
             break
         end
     end
-    self:SetAttribute("ps-pos", pos)
+    if unit then self:SetAttribute("ps-pos", pos) end
     self:SetAttribute("unit", unit)
 ]])
 
@@ -80,6 +92,7 @@ local function refresh()
     pending = false
     units = IsInGroup() and readUnits() or {}
     button:SetAttribute("ps-count", #units)
+    button:SetAttribute("ps-wrap", PartyScrollDB.wrap and true or false)
     for i = 1, 5 do
         button:SetAttribute("ps-unit" .. i, units[i])
     end
@@ -103,6 +116,94 @@ local function queueRefresh()
     end)
 end
 
+-- Options > AddOns > Party Scroll
+local panel = CreateFrame("Frame")
+panel.name = "Party Scroll"
+panel:Hide()
+local category
+local radios = {}
+local wrapCheck
+
+local function updatePanel()
+    for mod, radio in pairs(radios) do
+        radio:SetChecked(PartyScrollDB.mod == mod)
+    end
+    if wrapCheck then wrapCheck:SetChecked(PartyScrollDB.wrap) end
+end
+
+local function setMod(mod)
+    PartyScrollDB.mod = mod
+    refresh()
+    updatePanel()
+end
+
+local function setWrap(on)
+    PartyScrollDB.wrap = on and true or false
+    refresh()
+    updatePanel()
+end
+
+local function label(parent, font, text)
+    local fs = parent:CreateFontString(nil, "ARTWORK", font)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(text)
+    return fs
+end
+
+local function buildPanel()
+    local title = label(panel, "GameFontNormalLarge", "Party Scroll")
+    title:SetPoint("TOPLEFT", 16, -16)
+
+    local intro = label(panel, "GameFontHighlightSmall",
+        "Scroll to cycle your target through your party, in the order the party frames show. Only active in a group.")
+    intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    intro:SetWidth(560)
+
+    local header = label(panel, "GameFontNormal", "Scroll with")
+    header:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -20)
+
+    local anchor = header
+    for _, mod in ipairs(MOD_ORDER) do
+        local radio = CreateFrame("CheckButton", nil, panel, "UIRadioButtonTemplate")
+        radio:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == header and 2 or 0, -8)
+        local text = label(panel, "GameFontHighlight", MOD_LABELS[mod])
+        text:SetPoint("LEFT", radio, "RIGHT", 6, 0)
+        radio:SetHitRectInsets(0, -text:GetStringWidth() - 6, 0, 0)
+        radio:SetScript("OnClick", function() setMod(mod) end)
+        radios[mod] = radio
+        anchor = radio
+    end
+
+    local zoom = label(panel, "GameFontDisableSmall",
+        "The plain mouse wheel stops zooming the camera, and stops any action bound to it, while you are in a group.")
+    zoom:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+    zoom:SetWidth(560)
+
+    wrapCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    wrapCheck:SetPoint("TOPLEFT", zoom, "BOTTOMLEFT", -6, -16)
+    local wrapText = label(panel, "GameFontHighlight", "Wrap around")
+    wrapText:SetPoint("LEFT", wrapCheck, "RIGHT", 2, 0)
+    wrapCheck:SetHitRectInsets(0, -wrapText:GetStringWidth() - 2, 0, 0)
+    wrapCheck:SetScript("OnClick", function(self) setWrap(self:GetChecked()) end)
+
+    local wrapNote = label(panel, "GameFontDisableSmall",
+        "On: scrolling past the last member goes to the first, and the other way. Off: scrolling stops at the ends.")
+    wrapNote:SetPoint("TOPLEFT", wrapCheck, "BOTTOMLEFT", 6, -2)
+    wrapNote:SetWidth(560)
+
+    local combat = label(panel, "GameFontDisableSmall", "A change made in combat takes effect when combat ends.")
+    combat:SetPoint("TOPLEFT", wrapNote, "BOTTOMLEFT", 0, -20)
+
+    panel:SetScript("OnShow", updatePanel)
+
+    if Settings and Settings.RegisterCanvasLayoutCategory then
+        category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+        Settings.RegisterAddOnCategory(category)
+    elseif InterfaceOptions_AddCategory then
+        InterfaceOptions_AddCategory(panel)
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -115,9 +216,11 @@ events:SetScript("OnEvent", function(_, event, name)
         if name ~= "PartyScroll" then return end
         PartyScrollDB = PartyScrollDB or {}
         if not MODS[PartyScrollDB.mod] then PartyScrollDB.mod = "plain" end
+        if PartyScrollDB.wrap == nil then PartyScrollDB.wrap = true end
         if CompactPartyFrame and CompactPartyFrame.RefreshMembers then
             hooksecurefunc(CompactPartyFrame, "RefreshMembers", queueRefresh)
         end
+        buildPanel()
     elseif event == "PLAYER_TARGET_CHANGED" then
         syncPosition()
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -131,19 +234,24 @@ local function say(text)
     print("|cff66ccffParty Scroll|r: " .. text)
 end
 
-local function describe(mod)
-    return mod == "plain" and "the mouse wheel" or (mod .. " + mouse wheel")
+local function status()
+    return strlower(MOD_LABELS[PartyScrollDB.mod]) .. ", wrap " .. (PartyScrollDB.wrap and "on" or "off")
 end
 
 SLASH_PARTYSCROLL1 = "/partyscroll"
 SLASH_PARTYSCROLL2 = "/pscroll"
 SlashCmdList.PARTYSCROLL = function(text)
-    local mod = strlower(strtrim(text or ""))
-    if MODS[mod] then
-        PartyScrollDB.mod = mod
-        refresh()
-        say("cycling the party with " .. describe(mod) .. (pending and " once combat ends." or "."))
+    local cmd, arg = strsplit(" ", strlower(strtrim(text or "")), 2)
+    if MODS[cmd] then
+        setMod(cmd)
+    elseif cmd == "wrap" then
+        if arg == "on" then setWrap(true) elseif arg == "off" then setWrap(false) else setWrap(not PartyScrollDB.wrap) end
+    elseif cmd == "" and category and not InCombatLockdown() then
+        Settings.OpenToCategory(category:GetID())
+        return
     else
-        say("cycling the party with " .. describe(PartyScrollDB.mod) .. ". Change it: /partyscroll plain | shift | ctrl | alt")
+        say(status() .. ". /partyscroll plain | shift | ctrl | alt | wrap on | wrap off")
+        return
     end
+    say(status() .. (pending and " (once combat ends)." or "."))
 end

@@ -2,20 +2,19 @@
 
 A WoW Forever addon. Scroll the mouse wheel to cycle your target through your party.
 
-- Wheel down targets the next party member, wheel up the previous one, wrapping at the ends.
+- Wheel down targets the next party member, wheel up the previous one.
 - The order is the order your party frames show, top to bottom, yourself included. With the raid-style party frames that is the Edit Mode "Sort By" setting: by role puts the tank first, then the healer, then damage dealers.
 - Only active while you are in a group. Solo, the wheel zooms the camera as usual.
 - Works in combat.
 
-## The wheel and the camera
+## Options
 
-By default the plain wheel is used, so in a group it no longer zooms the camera. To keep zoom, put the cycle on a modifier:
+Options > AddOns > Party Scroll, or `/partyscroll`.
 
-```
-/partyscroll shift
-```
+- **Scroll with**: the mouse wheel alone, or with Shift, Ctrl or Alt held. The plain wheel stops zooming the camera, and stops any action you bound to the wheel, while you are in a group; both come back when you leave it. Nothing in your key bindings is changed.
+- **Wrap around**: on, scrolling past the last member goes to the first, and the other way. Off, scrolling stops at the ends.
 
-`plain`, `shift`, `ctrl` or `alt`. `/partyscroll` alone shows the current choice. The choice is saved.
+The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wrap off`. Choices are saved.
 
 ## Limits
 
