@@ -13,3 +13,10 @@ WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles yo
 - Blizzard source to check against (Classic Era branch, the closest public one): https://github.com/Gethe/wow-ui-source/tree/classic_era (`SecureTemplates.lua`, `CompactPartyFrame.lua`, `RestrictedEnvironment.lua`).
 - Options: a canvas panel registered with `Settings.RegisterCanvasLayoutCategory` (Options > AddOns), the same settings as the slash command. A new setting goes in `PartyScrollDB`, the panel, the slash command, and (if the snippet needs it) a `ps-*` attribute written in `refresh()`.
 - Raid: the snippet holds a group position and a slot (`ps-gpos`, `ps-pos`) over `ps-u<group>-<slot>`; clicks `up`/`down` step the slot, `gup`/`gdown` the group. Groups are the non-empty raid subgroups in number order, members by raid index (how `CompactRaidGroup_UpdateUnits` fills the frames). A party is one group. `mod` and `gmod` are never equal: `setMod`/`setGroupMod` refuse, the panel greys the taken choice.
+
+## Publishing
+
+The repository is public; friends download https://github.com/this-Cunningham/party-scroll/releases/latest/download/PartyScroll.zip (the README links it).
+
+- To publish: bump `## Version` in `PartyScroll/PartyScroll.toc`, commit, push, `.package.ps1`, then `gh release create vX.Y.Z dist/PartyScroll.zip --title "Party Scroll X.Y.Z" --notes "..."`.
+- Ask the user before each release.
