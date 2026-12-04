@@ -1,0 +1,13 @@
+# Party Scroll
+
+WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles your target through your party. One Lua file, no libraries, no build. It does nothing else; keep it that way.
+
+| | |
+|---|---|
+| `.\install.ps1` | copy `PartyScroll/` into the game's AddOns folder (a new addon needs a client restart; a changed one `/reload`) |
+
+- Targeting is protected: the wheel is bound (override binding, only while in a group) to a `SecureActionButton` of type `target`, and a secure pre-click snippet picks the next unit. Everything the snippet reads is a `ps-*` attribute written out of combat.
+- Order: the units of `CompactPartyFrame.memberUnitFrames` top to bottom, so the Edit Mode "Sort By" setting (role, group, alphabetical) is followed. Group order (`player`, `party1`-`4`) when the raid-style party frames are off.
+- In combat the list and position cannot be rewritten: a roster or binding change waits for `PLAYER_REGEN_ENABLED`, and a target picked by clicking does not move the cycle's position until combat ends.
+- One wheel notch may arrive as a press, a release, or both; the snippet steps once per notch and sets `useOnKeyDown` to match, so the client's "cast on key down" setting does not matter.
+- Blizzard source to check against (Classic Era branch, the closest public one): https://github.com/Gethe/wow-ui-source/tree/classic_era (`SecureTemplates.lua`, `CompactPartyFrame.lua`, `RestrictedEnvironment.lua`).

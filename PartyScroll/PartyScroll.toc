@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Party Scroll
+## Notes: Scroll the mouse wheel to cycle your target through your party, in the order the party frames show. /partyscroll
+## Version: 0.1.0
+## Author: Slip
+## SavedVariables: PartyScrollDB
+
+PartyScroll.lua
