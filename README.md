@@ -31,7 +31,7 @@ The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wr
 
 ## Install
 
-1. Download [PartyScroll.zip](https://github.com/this-Cunningham/party-scroll/releases/latest/download/PartyScroll.zip).
+1. Download [PartyScroll.zip](https://github.com/slips-addons/party-scroll/releases/latest/download/PartyScroll.zip).
 2. Unzip it into `World of Warcraft\_forever_\Interface\AddOns`, so that you end up with `...\AddOns\PartyScroll`.
 3. Restart the game.
 

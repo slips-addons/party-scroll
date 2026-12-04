@@ -17,7 +17,7 @@ WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles yo
 
 ## Publishing
 
-The repository is public; friends download https://github.com/this-Cunningham/party-scroll/releases/latest/download/PartyScroll.zip (the README links it).
+The repository is public; friends download https://github.com/slips-addons/party-scroll/releases/latest/download/PartyScroll.zip (the README links it).
 
 - To publish: bump `## Version` in `PartyScroll/PartyScroll.toc`, commit, push, `.\package.ps1`, then `gh release create vX.Y.Z dist/PartyScroll.zip --title "Party Scroll X.Y.Z" --notes "..."`.
 - Ask the user before each release.
