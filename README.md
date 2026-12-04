@@ -7,14 +7,21 @@ A WoW Forever addon. Scroll the mouse wheel to cycle your target through your pa
 - Only active while you are in a group. Solo, the wheel zooms the camera as usual.
 - Works in combat.
 
+## Raids
+
+In a raid the wheel scrolls through the members of one raid group: yours, until you move. A second wheel (Shift + mouse wheel by default) moves to the next or previous raid group and targets the member in the same slot there, or the nearest filled slot. Empty raid groups are skipped. Members are in raid order, as the raid group frames show them.
+
 ## Options
 
 Options > AddOns > Party Scroll, or `/partyscroll`.
 
-- **Scroll with**: the mouse wheel alone, or with Shift, Ctrl or Alt held. The plain wheel stops zooming the camera, and stops any action you bound to the wheel, while you are in a group; both come back when you leave it. Nothing in your key bindings is changed.
-- **Wrap around**: on, scrolling past the last member goes to the first, and the other way. Off, scrolling stops at the ends.
+- **Scroll through group members with**: the mouse wheel alone, or with Shift, Ctrl or Alt held.
+- **In a raid, scroll between raid groups with**: off, or one of the same four. The two cannot use the same wheel; the one already taken is greyed out.
+- **Wrap around**, one for each: on, scrolling past the last goes to the first, and the other way. Off, scrolling stops at the ends.
 
-The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wrap off`. Choices are saved.
+While you are in a group, a wheel chosen here stops doing what it did before (camera zoom, an action you bound to it); it comes back when you leave. Nothing in your key bindings is changed.
+
+The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wrap off`, `group off`, `group shift` (or `ctrl`, `alt`, `plain`), `groupwrap on`, `groupwrap off`. Choices are saved.
 
 ## Limits
 

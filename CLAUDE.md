@@ -1,6 +1,6 @@
 # Party Scroll
 
-WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles your target through your party. One Lua file, no libraries, no build. It does nothing else; keep it that way.
+WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles your target through your party, and a second wheel moves between raid groups. One Lua file, no libraries, no build. It does nothing else; keep it that way.
 
 | | |
 |---|---|
@@ -12,3 +12,4 @@ WoW Forever addon (interface 16001) in `PartyScroll/`: the mouse wheel cycles yo
 - One wheel notch may arrive as a press, a release, or both; the snippet steps once per notch and sets `useOnKeyDown` to match, so the client's "cast on key down" setting does not matter.
 - Blizzard source to check against (Classic Era branch, the closest public one): https://github.com/Gethe/wow-ui-source/tree/classic_era (`SecureTemplates.lua`, `CompactPartyFrame.lua`, `RestrictedEnvironment.lua`).
 - Options: a canvas panel registered with `Settings.RegisterCanvasLayoutCategory` (Options > AddOns), the same settings as the slash command. A new setting goes in `PartyScrollDB`, the panel, the slash command, and (if the snippet needs it) a `ps-*` attribute written in `refresh()`.
+- Raid: the snippet holds a group position and a slot (`ps-gpos`, `ps-pos`) over `ps-u<group>-<slot>`; clicks `up`/`down` step the slot, `gup`/`gdown` the group. Groups are the non-empty raid subgroups in number order, members by raid index (how `CompactRaidGroup_UpdateUnits` fills the frames). A party is one group. `mod` and `gmod` are never equal: `setMod`/`setGroupMod` refuse, the panel greys the taken choice.

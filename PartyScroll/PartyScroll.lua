@@ -1,11 +1,14 @@
 local MODS = { plain = "", shift = "SHIFT-", ctrl = "CTRL-", alt = "ALT-" }
 local MOD_ORDER = { "plain", "shift", "ctrl", "alt" }
+local GROUP_ORDER = { "off", "plain", "shift", "ctrl", "alt" }
 local MOD_LABELS = {
+    off = "Off",
     plain = "Mouse wheel",
     shift = "Shift + mouse wheel",
     ctrl = "Ctrl + mouse wheel",
     alt = "Alt + mouse wheel",
 }
+local MAX_GROUPS, GROUP_SIZE = 8, 5
 
 local button = CreateFrame("Button", "PartyScrollButton", UIParent, "SecureActionButtonTemplate,SecureHandlerBaseTemplate")
 button:RegisterForClicks("AnyDown", "AnyUp")
@@ -13,6 +16,8 @@ button:SetAttribute("type", "target")
 
 -- Runs before the target action, in combat too. One wheel notch may arrive as a press, a release,
 -- or both: step once per notch, and make the action fire on whichever arrived.
+-- Clicks "up"/"down" step through the members of the current group; "gup"/"gdown" step to
+-- another raid group, keeping the slot (or the nearest filled one).
 SecureHandlerWrapScript(button, "OnClick", button, [[
     local step = true
     if down then
@@ -24,34 +29,74 @@ SecureHandlerWrapScript(button, "OnClick", button, [[
     self:SetAttribute("useOnKeyDown", down and true or false)
     if not step then return end
 
-    local count = self:GetAttribute("ps-count") or 0
-    local wrap = self:GetAttribute("ps-wrap")
+    local dir = (button == "up" or button == "gup") and -1 or 1
+    local gcount = self:GetAttribute("ps-gcount") or 0
+    local gpos = self:GetAttribute("ps-gpos") or 1
     local pos = self:GetAttribute("ps-pos") or 0
-    local dir = button == "up" and -1 or 1
-    if pos == 0 and dir < 0 then pos = count + 1 end
     local unit
-    for i = 1, count do
-        pos = pos + dir
-        if pos < 1 or pos > count then
-            if not wrap then break end
-            pos = dir > 0 and 1 or count
+
+    if button == "gup" or button == "gdown" then
+        local wrap = self:GetAttribute("ps-gwrap")
+        local g = gpos
+        for i = 1, gcount do
+            g = g + dir
+            if g < 1 or g > gcount then
+                if not wrap then break end
+                g = dir > 0 and 1 or gcount
+            end
+            local n = self:GetAttribute("ps-n" .. g) or 0
+            local want = pos
+            if want < 1 then want = 1 end
+            if want > n then want = n end
+            for d = 0, 4 do
+                for s = -1, 1, 2 do
+                    local p = want + s * d
+                    if not unit and p >= 1 and p <= n then
+                        local u = self:GetAttribute("ps-u" .. g .. "-" .. p)
+                        if u and UnitExists(u) then
+                            unit = u
+                            pos = p
+                        end
+                    end
+                end
+                if unit then break end
+            end
+            if unit then
+                gpos = g
+                break
+            end
         end
-        local u = self:GetAttribute("ps-unit" .. pos)
-        if u and UnitExists(u) then
-            unit = u
-            break
+    else
+        local wrap = self:GetAttribute("ps-wrap")
+        local n = self:GetAttribute("ps-n" .. gpos) or 0
+        if pos == 0 and dir < 0 then pos = n + 1 end
+        for i = 1, n do
+            pos = pos + dir
+            if pos < 1 or pos > n then
+                if not wrap then break end
+                pos = dir > 0 and 1 or n
+            end
+            local u = self:GetAttribute("ps-u" .. gpos .. "-" .. pos)
+            if u and UnitExists(u) then
+                unit = u
+                break
+            end
         end
     end
-    if unit then self:SetAttribute("ps-pos", pos) end
+
+    if unit then
+        self:SetAttribute("ps-gpos", gpos)
+        self:SetAttribute("ps-pos", pos)
+    end
     self:SetAttribute("unit", unit)
 ]])
 
-local units = {}
+local groups = {}
 local pending = false
 
 -- Party members top to bottom as the raid-style party frames show them (so the Edit Mode sort,
 -- by role or otherwise, is followed); group order when those frames are not in use.
-local function readUnits()
+local function readParty()
     local list, seen = {}, {}
     local function add(unit)
         if unit and not seen[unit] and UnitExists(unit) then
@@ -72,15 +117,39 @@ local function readUnits()
     return list
 end
 
-local function syncPosition()
-    if InCombatLockdown() then return end
-    local pos = 0
-    for i, unit in ipairs(units) do
-        if UnitIsUnit(unit, "target") then
-            pos = i
-            break
+-- Raid groups in number order, empty ones left out; members in raid order, as the raid group
+-- frames fill them.
+local function readRaid()
+    local bySubgroup = {}
+    for i = 1, GetNumGroupMembers() do
+        local name, _, subgroup = GetRaidRosterInfo(i)
+        if name and subgroup then
+            local list = bySubgroup[subgroup] or {}
+            bySubgroup[subgroup] = list
+            if #list < GROUP_SIZE then list[#list + 1] = "raid" .. i end
         end
     end
+    local list = {}
+    for g = 1, MAX_GROUPS do
+        if bySubgroup[g] then list[#list + 1] = bySubgroup[g] end
+    end
+    return list
+end
+
+local function syncPosition()
+    if InCombatLockdown() then return end
+    local gpos, pos = 1, 0
+    for g, list in ipairs(groups) do
+        for i, unit in ipairs(list) do
+            if UnitIsUnit(unit, "target") then
+                button:SetAttribute("ps-gpos", g)
+                button:SetAttribute("ps-pos", i)
+                return
+            end
+            if UnitIsUnit(unit, "player") then gpos = g end
+        end
+    end
+    button:SetAttribute("ps-gpos", gpos)
     button:SetAttribute("ps-pos", pos)
 end
 
@@ -90,19 +159,38 @@ local function refresh()
         return
     end
     pending = false
-    units = IsInGroup() and readUnits() or {}
-    button:SetAttribute("ps-count", #units)
+    if IsInRaid() then
+        groups = readRaid()
+    elseif IsInGroup() then
+        groups = { readParty() }
+    else
+        groups = {}
+    end
+
+    local total = 0
+    button:SetAttribute("ps-gcount", #groups)
     button:SetAttribute("ps-wrap", PartyScrollDB.wrap and true or false)
-    for i = 1, 5 do
-        button:SetAttribute("ps-unit" .. i, units[i])
+    button:SetAttribute("ps-gwrap", PartyScrollDB.gwrap and true or false)
+    for g = 1, MAX_GROUPS do
+        local list = groups[g] or {}
+        total = total + #list
+        button:SetAttribute("ps-n" .. g, #list)
+        for i = 1, GROUP_SIZE do
+            button:SetAttribute("ps-u" .. g .. "-" .. i, list[i])
+        end
     end
     syncPosition()
 
     ClearOverrideBindings(button)
-    if #units > 1 then
-        local prefix = MODS[PartyScrollDB.mod] or ""
+    if total > 1 then
+        local prefix = MODS[PartyScrollDB.mod]
         SetOverrideBindingClick(button, true, prefix .. "MOUSEWHEELUP", "PartyScrollButton", "up")
         SetOverrideBindingClick(button, true, prefix .. "MOUSEWHEELDOWN", "PartyScrollButton", "down")
+    end
+    local groupPrefix = MODS[PartyScrollDB.gmod]
+    if groupPrefix and #groups > 1 then
+        SetOverrideBindingClick(button, true, groupPrefix .. "MOUSEWHEELUP", "PartyScrollButton", "gup")
+        SetOverrideBindingClick(button, true, groupPrefix .. "MOUSEWHEELDOWN", "PartyScrollButton", "gdown")
     end
 end
 
@@ -121,24 +209,44 @@ local panel = CreateFrame("Frame")
 panel.name = "Party Scroll"
 panel:Hide()
 local category
-local radios = {}
-local wrapCheck
+local memberRadios, groupRadios = {}, {}
+local wrapCheck, groupWrapCheck
 
-local function updatePanel()
+local function updateRadios(radios, chosen, taken)
     for mod, radio in pairs(radios) do
-        radio:SetChecked(PartyScrollDB.mod == mod)
+        local free = mod ~= taken
+        radio:SetChecked(chosen == mod)
+        radio:SetEnabled(free)
+        radio.label:SetFontObject(free and "GameFontHighlight" or "GameFontDisable")
     end
-    if wrapCheck then wrapCheck:SetChecked(PartyScrollDB.wrap) end
 end
 
+local function updatePanel()
+    updateRadios(memberRadios, PartyScrollDB.mod, PartyScrollDB.gmod)
+    updateRadios(groupRadios, PartyScrollDB.gmod, PartyScrollDB.mod)
+    if wrapCheck then wrapCheck:SetChecked(PartyScrollDB.wrap) end
+    if groupWrapCheck then groupWrapCheck:SetChecked(PartyScrollDB.gwrap) end
+end
+
+-- The two scrolls never share a wheel: a choice the other one holds is refused.
 local function setMod(mod)
+    if mod == PartyScrollDB.gmod then return false end
     PartyScrollDB.mod = mod
     refresh()
     updatePanel()
+    return true
 end
 
-local function setWrap(on)
-    PartyScrollDB.wrap = on and true or false
+local function setGroupMod(mod)
+    if mod == PartyScrollDB.mod then return false end
+    PartyScrollDB.gmod = mod
+    refresh()
+    updatePanel()
+    return true
+end
+
+local function setFlag(key, on)
+    PartyScrollDB[key] = on and true or false
     refresh()
     updatePanel()
 end
@@ -150,49 +258,60 @@ local function label(parent, font, text)
     return fs
 end
 
+local function radioColumn(header, order, radios, onPick)
+    local anchor = header
+    for _, mod in ipairs(order) do
+        local radio = CreateFrame("CheckButton", nil, panel, "UIRadioButtonTemplate")
+        radio:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == header and 2 or 0, -8)
+        radio.label = label(panel, "GameFontHighlight", MOD_LABELS[mod])
+        radio.label:SetPoint("LEFT", radio, "RIGHT", 6, 0)
+        radio:SetHitRectInsets(0, -radio.label:GetStringWidth() - 6, 0, 0)
+        radio:SetScript("OnClick", function()
+            onPick(mod)
+            updatePanel()
+        end)
+        radios[mod] = radio
+        anchor = radio
+    end
+    return anchor
+end
+
+local function checkbox(anchor, text, key)
+    local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -6, -8)
+    local text = label(panel, "GameFontHighlight", text)
+    text:SetPoint("LEFT", check, "RIGHT", 2, 0)
+    check:SetHitRectInsets(0, -text:GetStringWidth() - 2, 0, 0)
+    check:SetScript("OnClick", function(self) setFlag(key, self:GetChecked()) end)
+    return check
+end
+
 local function buildPanel()
     local title = label(panel, "GameFontNormalLarge", "Party Scroll")
     title:SetPoint("TOPLEFT", 16, -16)
 
     local intro = label(panel, "GameFontHighlightSmall",
-        "Scroll to cycle your target through your party, in the order the party frames show. Only active in a group.")
+        "Scroll to cycle your target through your group. Only active in a group. While it is, a wheel chosen here "
+        .. "stops doing what it did before (camera zoom, an action bound to it); your key bindings are not changed. "
+        .. "A change made in combat takes effect when combat ends.")
     intro:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     intro:SetWidth(560)
 
-    local header = label(panel, "GameFontNormal", "Scroll with")
-    header:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -20)
+    local memberHeader = label(panel, "GameFontNormal", "Scroll through group members with")
+    memberHeader:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -20)
+    local last = radioColumn(memberHeader, MOD_ORDER, memberRadios, setMod)
+    wrapCheck = checkbox(last, "Wrap around: past the last member goes to the first", "wrap")
 
-    local anchor = header
-    for _, mod in ipairs(MOD_ORDER) do
-        local radio = CreateFrame("CheckButton", nil, panel, "UIRadioButtonTemplate")
-        radio:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", anchor == header and 2 or 0, -8)
-        local text = label(panel, "GameFontHighlight", MOD_LABELS[mod])
-        text:SetPoint("LEFT", radio, "RIGHT", 6, 0)
-        radio:SetHitRectInsets(0, -text:GetStringWidth() - 6, 0, 0)
-        radio:SetScript("OnClick", function() setMod(mod) end)
-        radios[mod] = radio
-        anchor = radio
-    end
+    local groupHeader = label(panel, "GameFontNormal", "In a raid, scroll between raid groups with")
+    groupHeader:SetPoint("TOPLEFT", wrapCheck, "BOTTOMLEFT", 4, -20)
+    last = radioColumn(groupHeader, GROUP_ORDER, groupRadios, setGroupMod)
+    groupWrapCheck = checkbox(last, "Wrap around: past the last raid group goes to the first", "gwrap")
 
-    local zoom = label(panel, "GameFontDisableSmall",
-        "The plain mouse wheel stops zooming the camera, and stops any action bound to it, while you are in a group.")
-    zoom:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-    zoom:SetWidth(560)
-
-    wrapCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    wrapCheck:SetPoint("TOPLEFT", zoom, "BOTTOMLEFT", -6, -16)
-    local wrapText = label(panel, "GameFontHighlight", "Wrap around")
-    wrapText:SetPoint("LEFT", wrapCheck, "RIGHT", 2, 0)
-    wrapCheck:SetHitRectInsets(0, -wrapText:GetStringWidth() - 2, 0, 0)
-    wrapCheck:SetScript("OnClick", function(self) setWrap(self:GetChecked()) end)
-
-    local wrapNote = label(panel, "GameFontDisableSmall",
-        "On: scrolling past the last member goes to the first, and the other way. Off: scrolling stops at the ends.")
-    wrapNote:SetPoint("TOPLEFT", wrapCheck, "BOTTOMLEFT", 6, -2)
-    wrapNote:SetWidth(560)
-
-    local combat = label(panel, "GameFontDisableSmall", "A change made in combat takes effect when combat ends.")
-    combat:SetPoint("TOPLEFT", wrapNote, "BOTTOMLEFT", 0, -20)
+    local note = label(panel, "GameFontDisableSmall",
+        "In a raid, members are scrolled within one raid group: yours, until you scroll to another. "
+        .. "The two scrolls cannot use the same wheel.")
+    note:SetPoint("TOPLEFT", groupWrapCheck, "BOTTOMLEFT", 6, -8)
+    note:SetWidth(560)
 
     panel:SetScript("OnShow", updatePanel)
 
@@ -202,6 +321,16 @@ local function buildPanel()
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
     end
+end
+
+local function loadSettings()
+    PartyScrollDB = PartyScrollDB or {}
+    local db = PartyScrollDB
+    if not MODS[db.mod] then db.mod = "plain" end
+    if db.wrap == nil then db.wrap = true end
+    if db.gmod ~= "off" and not MODS[db.gmod] then db.gmod = db.mod == "shift" and "ctrl" or "shift" end
+    if db.gmod == db.mod then db.gmod = "off" end
+    if db.gwrap == nil then db.gwrap = true end
 end
 
 local events = CreateFrame("Frame")
@@ -214,9 +343,7 @@ events:RegisterEvent("PLAYER_TARGET_CHANGED")
 events:SetScript("OnEvent", function(_, event, name)
     if event == "ADDON_LOADED" then
         if name ~= "PartyScroll" then return end
-        PartyScrollDB = PartyScrollDB or {}
-        if not MODS[PartyScrollDB.mod] then PartyScrollDB.mod = "plain" end
-        if PartyScrollDB.wrap == nil then PartyScrollDB.wrap = true end
+        loadSettings()
         if CompactPartyFrame and CompactPartyFrame.RefreshMembers then
             hooksecurefunc(CompactPartyFrame, "RefreshMembers", queueRefresh)
         end
@@ -234,23 +361,45 @@ local function say(text)
     print("|cff66ccffParty Scroll|r: " .. text)
 end
 
+local function onOff(flag)
+    return flag and "on" or "off"
+end
+
 local function status()
-    return strlower(MOD_LABELS[PartyScrollDB.mod]) .. ", wrap " .. (PartyScrollDB.wrap and "on" or "off")
+    local db = PartyScrollDB
+    return "members: " .. strlower(MOD_LABELS[db.mod]) .. ", wrap " .. onOff(db.wrap)
+        .. "; raid groups: " .. strlower(MOD_LABELS[db.gmod]) .. ", wrap " .. onOff(db.gwrap)
+end
+
+local function flagFrom(arg, current)
+    if arg == "on" then return true end
+    if arg == "off" then return false end
+    return not current
 end
 
 SLASH_PARTYSCROLL1 = "/partyscroll"
 SLASH_PARTYSCROLL2 = "/pscroll"
 SlashCmdList.PARTYSCROLL = function(text)
     local cmd, arg = strsplit(" ", strlower(strtrim(text or "")), 2)
+    local ok = true
     if MODS[cmd] then
-        setMod(cmd)
+        ok = setMod(cmd)
+    elseif cmd == "group" and (arg == "off" or MODS[arg]) then
+        ok = setGroupMod(arg)
     elseif cmd == "wrap" then
-        if arg == "on" then setWrap(true) elseif arg == "off" then setWrap(false) else setWrap(not PartyScrollDB.wrap) end
+        setFlag("wrap", flagFrom(arg, PartyScrollDB.wrap))
+    elseif cmd == "groupwrap" then
+        setFlag("gwrap", flagFrom(arg, PartyScrollDB.gwrap))
     elseif cmd == "" and category and not InCombatLockdown() then
         Settings.OpenToCategory(category:GetID())
         return
     else
-        say(status() .. ". /partyscroll plain | shift | ctrl | alt | wrap on | wrap off")
+        say(status())
+        say("/partyscroll plain | shift | ctrl | alt | wrap on | wrap off | group off | group shift (ctrl, alt, plain) | groupwrap on | groupwrap off")
+        return
+    end
+    if not ok then
+        say("members and raid groups cannot use the same wheel. Change the other one first.")
         return
     end
     say(status() .. (pending and " (once combat ends)." or "."))
