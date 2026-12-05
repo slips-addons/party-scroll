@@ -16,6 +16,7 @@ button:SetAttribute("type", "target")
 
 -- Runs before the target action, in combat too. One wheel notch may arrive as a press, a release,
 -- or both: step once per notch, and make the action fire on whichever arrived.
+-- The snippet cannot tell which member is targeted, only whether the target is in the group.
 -- Clicks "up"/"down" step through the members of the current group; "gup"/"gdown" step to
 -- another raid group, keeping the slot (or the nearest filled one).
 SecureHandlerWrapScript(button, "OnClick", button, [[
@@ -34,6 +35,14 @@ SecureHandlerWrapScript(button, "OnClick", button, [[
     local gpos = self:GetAttribute("ps-gpos") or 1
     local pos = self:GetAttribute("ps-pos") or 0
     local unit
+
+    -- A target outside the group (or none) forgets the slot, as out of combat. The group check
+    -- is false for yourself, so on your own slot a target you can assist is taken to be you.
+    if not (UnitPlayerOrPetInParty("target") or UnitPlayerOrPetInRaid("target")) then
+        if not (self:GetAttribute("ps-self") == gpos .. "-" .. pos and PlayerCanAssist("target")) then
+            pos = 0
+        end
+    end
 
     if button == "gup" or button == "gdown" then
         local wrap = self:GetAttribute("ps-gwrap")
@@ -93,6 +102,7 @@ SecureHandlerWrapScript(button, "OnClick", button, [[
 
 local groups = {}
 local pending = false
+local wasRaid = false
 
 -- Party members top to bottom as the raid-style party frames show them (so the Edit Mode sort,
 -- by role or otherwise, is followed); group order when those frames are not in use.
@@ -136,9 +146,11 @@ local function readRaid()
     return list
 end
 
+-- A target in the group moves the position to it. Any other target keeps the raid group last
+-- scrolled to (yours, until you scroll to another) and forgets the slot.
 local function syncPosition()
     if InCombatLockdown() then return end
-    local gpos, pos = 1, 0
+    local own = 1
     for g, list in ipairs(groups) do
         for i, unit in ipairs(list) do
             if UnitIsUnit(unit, "target") then
@@ -146,11 +158,13 @@ local function syncPosition()
                 button:SetAttribute("ps-pos", i)
                 return
             end
-            if UnitIsUnit(unit, "player") then gpos = g end
+            if UnitIsUnit(unit, "player") then own = g end
         end
     end
+    local gpos = button:GetAttribute("ps-gpos")
+    if not gpos or gpos < 1 or gpos > #groups then gpos = own end
     button:SetAttribute("ps-gpos", gpos)
-    button:SetAttribute("ps-pos", pos)
+    button:SetAttribute("ps-pos", 0)
 end
 
 local function refresh()
@@ -167,7 +181,14 @@ local function refresh()
         groups = {}
     end
 
+    local raid = IsInRaid() and true or false
+    if raid ~= wasRaid then
+        wasRaid = raid
+        button:SetAttribute("ps-gpos", nil)
+    end
+
     local total = 0
+    local own
     button:SetAttribute("ps-gcount", #groups)
     button:SetAttribute("ps-wrap", PartyScrollDB.wrap and true or false)
     button:SetAttribute("ps-gwrap", PartyScrollDB.gwrap and true or false)
@@ -177,8 +198,10 @@ local function refresh()
         button:SetAttribute("ps-n" .. g, #list)
         for i = 1, GROUP_SIZE do
             button:SetAttribute("ps-u" .. g .. "-" .. i, list[i])
+            if list[i] and UnitIsUnit(list[i], "player") then own = g .. "-" .. i end
         end
     end
+    button:SetAttribute("ps-self", own)
     syncPosition()
 
     ClearOverrideBindings(button)
