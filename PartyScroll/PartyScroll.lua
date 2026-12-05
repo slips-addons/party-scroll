@@ -173,7 +173,10 @@ local function refresh()
         return
     end
     pending = false
-    if IsInRaid() then
+    local _, instanceType = IsInInstance()
+    if PartyScrollDB.nobg and instanceType == "pvp" then
+        groups = {}
+    elseif IsInRaid() then
         groups = readRaid()
     elseif IsInGroup() then
         groups = { readParty() }
@@ -237,7 +240,7 @@ panel.name = "Party Scroll"
 panel:Hide()
 local category
 local memberRadios, groupRadios = {}, {}
-local wrapCheck, groupWrapCheck, reverseCheck, groupReverseCheck
+local wrapCheck, groupWrapCheck, reverseCheck, groupReverseCheck, bgCheck
 
 local function updateRadios(radios, chosen, taken)
     for mod, radio in pairs(radios) do
@@ -255,6 +258,7 @@ local function updatePanel()
     if groupWrapCheck then groupWrapCheck:SetChecked(PartyScrollDB.gwrap) end
     if reverseCheck then reverseCheck:SetChecked(PartyScrollDB.reverse) end
     if groupReverseCheck then groupReverseCheck:SetChecked(PartyScrollDB.greverse) end
+    if bgCheck then bgCheck:SetChecked(PartyScrollDB.nobg) end
 end
 
 -- The two scrolls never share a wheel: a choice the other one holds is refused.
@@ -331,7 +335,10 @@ local function buildPanel()
     intro:SetWidth(560)
 
     local memberHeader = label(panel, "GameFontNormal", "Scroll through group members with")
-    memberHeader:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -20)
+    bgCheck = checkbox(intro, "Turn off in battlegrounds", "nobg", true)
+    bgCheck:ClearAllPoints()
+    bgCheck:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", -4, -8)
+    memberHeader:SetPoint("TOPLEFT", bgCheck, "BOTTOMLEFT", 4, -8)
     local last = radioColumn(memberHeader, MOD_ORDER, memberRadios, setMod)
     wrapCheck = checkbox(last, "Wrap around: past the last member goes to the first", "wrap")
 
@@ -368,6 +375,7 @@ local function loadSettings()
     if db.gwrap == nil then db.gwrap = true end
     db.reverse = db.reverse and true or false
     db.greverse = db.greverse and true or false
+    db.nobg = db.nobg and true or false
 end
 
 local events = CreateFrame("Frame")
@@ -406,6 +414,7 @@ local function status()
     local db = PartyScrollDB
     return "members: " .. strlower(MOD_LABELS[db.mod]) .. ", wrap " .. onOff(db.wrap) .. ", reverse " .. onOff(db.reverse)
         .. "; raid groups: " .. strlower(MOD_LABELS[db.gmod]) .. ", wrap " .. onOff(db.gwrap) .. ", reverse " .. onOff(db.greverse)
+        .. "; battlegrounds " .. onOff(not db.nobg)
 end
 
 local function flagFrom(arg, current)
@@ -431,12 +440,14 @@ SlashCmdList.PARTYSCROLL = function(text)
         setFlag("reverse", flagFrom(arg, PartyScrollDB.reverse))
     elseif cmd == "groupreverse" then
         setFlag("greverse", flagFrom(arg, PartyScrollDB.greverse))
+    elseif cmd == "bg" then
+        setFlag("nobg", not flagFrom(arg, not PartyScrollDB.nobg))
     elseif cmd == "" and category and not InCombatLockdown() then
         Settings.OpenToCategory(category:GetID())
         return
     else
         say(status())
-        say("/partyscroll plain | shift | ctrl | alt | wrap on | wrap off | group off | group shift (ctrl, alt, plain) | groupwrap on | groupwrap off | reverse on | reverse off | groupreverse on | groupreverse off")
+        say("/partyscroll plain | shift | ctrl | alt | wrap on | wrap off | group off | group shift (ctrl, alt, plain) | groupwrap on | groupwrap off | reverse on | reverse off | groupreverse on | groupreverse off | bg on | bg off")
         return
     end
     if not ok then
