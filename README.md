@@ -19,9 +19,11 @@ Options > AddOns > Party Scroll, or `/partyscroll`.
 - **In a raid, scroll between raid groups with**: off, or one of the same four. The two cannot use the same wheel; the one already taken is greyed out.
 - **Wrap around**, one for each: on, scrolling past the last goes to the first, and the other way. Off, scrolling stops at the ends.
 
+- **Reverse direction**, one for each: on, wheel up goes to the next member (or raid group) and wheel down to the previous one.
+
 While you are in a group, a wheel chosen here stops doing what it did before (camera zoom, an action you bound to it); it comes back when you leave. Nothing in your key bindings is changed.
 
-The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wrap off`, `group off`, `group shift` (or `ctrl`, `alt`, `plain`), `groupwrap on`, `groupwrap off`. Choices are saved.
+The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wrap off`, `group off`, `group shift` (or `ctrl`, `alt`, `plain`), `groupwrap on`, `groupwrap off`, `reverse on`, `reverse off`, `groupreverse on`, `groupreverse off`. Choices are saved.
 
 ## Limits
 

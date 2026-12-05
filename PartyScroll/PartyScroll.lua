@@ -184,13 +184,17 @@ local function refresh()
     ClearOverrideBindings(button)
     if total > 1 then
         local prefix = MODS[PartyScrollDB.mod]
-        SetOverrideBindingClick(button, true, prefix .. "MOUSEWHEELUP", "PartyScrollButton", "up")
-        SetOverrideBindingClick(button, true, prefix .. "MOUSEWHEELDOWN", "PartyScrollButton", "down")
+        local up, down = "up", "down"
+        if PartyScrollDB.reverse then up, down = down, up end
+        SetOverrideBindingClick(button, true, prefix .. "MOUSEWHEELUP", "PartyScrollButton", up)
+        SetOverrideBindingClick(button, true, prefix .. "MOUSEWHEELDOWN", "PartyScrollButton", down)
     end
     local groupPrefix = MODS[PartyScrollDB.gmod]
     if groupPrefix and #groups > 1 then
-        SetOverrideBindingClick(button, true, groupPrefix .. "MOUSEWHEELUP", "PartyScrollButton", "gup")
-        SetOverrideBindingClick(button, true, groupPrefix .. "MOUSEWHEELDOWN", "PartyScrollButton", "gdown")
+        local up, down = "gup", "gdown"
+        if PartyScrollDB.greverse then up, down = down, up end
+        SetOverrideBindingClick(button, true, groupPrefix .. "MOUSEWHEELUP", "PartyScrollButton", up)
+        SetOverrideBindingClick(button, true, groupPrefix .. "MOUSEWHEELDOWN", "PartyScrollButton", down)
     end
 end
 
@@ -210,7 +214,7 @@ panel.name = "Party Scroll"
 panel:Hide()
 local category
 local memberRadios, groupRadios = {}, {}
-local wrapCheck, groupWrapCheck
+local wrapCheck, groupWrapCheck, reverseCheck, groupReverseCheck
 
 local function updateRadios(radios, chosen, taken)
     for mod, radio in pairs(radios) do
@@ -226,6 +230,8 @@ local function updatePanel()
     updateRadios(groupRadios, PartyScrollDB.gmod, PartyScrollDB.mod)
     if wrapCheck then wrapCheck:SetChecked(PartyScrollDB.wrap) end
     if groupWrapCheck then groupWrapCheck:SetChecked(PartyScrollDB.gwrap) end
+    if reverseCheck then reverseCheck:SetChecked(PartyScrollDB.reverse) end
+    if groupReverseCheck then groupReverseCheck:SetChecked(PartyScrollDB.greverse) end
 end
 
 -- The two scrolls never share a wheel: a choice the other one holds is refused.
@@ -276,9 +282,13 @@ local function radioColumn(header, order, radios, onPick)
     return anchor
 end
 
-local function checkbox(anchor, text, key)
+local function checkbox(anchor, text, key, below)
     local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -6, -8)
+    if below then
+        check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 4)
+    else
+        check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -6, -8)
+    end
     local text = label(panel, "GameFontHighlight", text)
     text:SetPoint("LEFT", check, "RIGHT", 2, 0)
     check:SetHitRectInsets(0, -text:GetStringWidth() - 2, 0, 0)
@@ -303,14 +313,16 @@ local function buildPanel()
     wrapCheck = checkbox(last, "Wrap around: past the last member goes to the first", "wrap")
 
     local groupHeader = label(panel, "GameFontNormal", "In a raid, scroll between raid groups with")
-    groupHeader:SetPoint("TOPLEFT", wrapCheck, "BOTTOMLEFT", 4, -20)
+    reverseCheck = checkbox(wrapCheck, "Reverse direction: wheel up goes to the next member", "reverse", true)
+    groupHeader:SetPoint("TOPLEFT", reverseCheck, "BOTTOMLEFT", 4, -16)
     last = radioColumn(groupHeader, GROUP_ORDER, groupRadios, setGroupMod)
     groupWrapCheck = checkbox(last, "Wrap around: past the last raid group goes to the first", "gwrap")
 
     local note = label(panel, "GameFontDisableSmall",
         "In a raid, members are scrolled within one raid group: yours, until you scroll to another. "
         .. "The two scrolls cannot use the same wheel.")
-    note:SetPoint("TOPLEFT", groupWrapCheck, "BOTTOMLEFT", 6, -8)
+    groupReverseCheck = checkbox(groupWrapCheck, "Reverse direction: wheel up goes to the next raid group", "greverse", true)
+    note:SetPoint("TOPLEFT", groupReverseCheck, "BOTTOMLEFT", 6, -4)
     note:SetWidth(560)
 
     panel:SetScript("OnShow", updatePanel)
@@ -331,6 +343,8 @@ local function loadSettings()
     if db.gmod ~= "off" and not MODS[db.gmod] then db.gmod = db.mod == "shift" and "ctrl" or "shift" end
     if db.gmod == db.mod then db.gmod = "off" end
     if db.gwrap == nil then db.gwrap = true end
+    db.reverse = db.reverse and true or false
+    db.greverse = db.greverse and true or false
 end
 
 local events = CreateFrame("Frame")
@@ -367,8 +381,8 @@ end
 
 local function status()
     local db = PartyScrollDB
-    return "members: " .. strlower(MOD_LABELS[db.mod]) .. ", wrap " .. onOff(db.wrap)
-        .. "; raid groups: " .. strlower(MOD_LABELS[db.gmod]) .. ", wrap " .. onOff(db.gwrap)
+    return "members: " .. strlower(MOD_LABELS[db.mod]) .. ", wrap " .. onOff(db.wrap) .. ", reverse " .. onOff(db.reverse)
+        .. "; raid groups: " .. strlower(MOD_LABELS[db.gmod]) .. ", wrap " .. onOff(db.gwrap) .. ", reverse " .. onOff(db.greverse)
 end
 
 local function flagFrom(arg, current)
@@ -390,12 +404,16 @@ SlashCmdList.PARTYSCROLL = function(text)
         setFlag("wrap", flagFrom(arg, PartyScrollDB.wrap))
     elseif cmd == "groupwrap" then
         setFlag("gwrap", flagFrom(arg, PartyScrollDB.gwrap))
+    elseif cmd == "reverse" then
+        setFlag("reverse", flagFrom(arg, PartyScrollDB.reverse))
+    elseif cmd == "groupreverse" then
+        setFlag("greverse", flagFrom(arg, PartyScrollDB.greverse))
     elseif cmd == "" and category and not InCombatLockdown() then
         Settings.OpenToCategory(category:GetID())
         return
     else
         say(status())
-        say("/partyscroll plain | shift | ctrl | alt | wrap on | wrap off | group off | group shift (ctrl, alt, plain) | groupwrap on | groupwrap off")
+        say("/partyscroll plain | shift | ctrl | alt | wrap on | wrap off | group off | group shift (ctrl, alt, plain) | groupwrap on | groupwrap off | reverse on | reverse off | groupreverse on | groupreverse off")
         return
     end
     if not ok then
