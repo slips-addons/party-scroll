@@ -27,7 +27,7 @@ The same from chat: `/partyscroll plain`, `shift`, `ctrl`, `alt`, `wrap on`, `wr
 
 ## Limits
 
-- In combat the game does not let an addon read your target. If you click a party member during a fight, the next scroll continues from the last member you scrolled to.
+- In combat the game does not let the addon's targeting code tell which party member you have targeted. If you click a party member during a fight, the next scroll continues from the last member you scrolled to.
 - A member who joins or leaves during combat is picked up when combat ends.
 - The wheel still scrolls chat and other windows when the pointer is over them.
 
